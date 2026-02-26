@@ -1,0 +1,57 @@
+#include <Arduino.h>
+
+#define STEP_PIN 21
+#define DIR_PIN  20
+#define EN_PIN   19
+
+#define STEP_PULSE_US 3
+#define HALF_PERIOD_US 200   // slow so you can see it (smaller = faster)
+
+// Try ONE of these:
+// If it still doesn't move, change EN_ACTIVE_LEVEL from LOW to HIGH.
+#define EN_ACTIVE_LEVEL LOW
+
+// If it moves the "wrong way", set this true
+#define DIR_INVERT false
+
+static inline void setEnable(bool en) {
+  digitalWrite(EN_PIN, en ? EN_ACTIVE_LEVEL : !EN_ACTIVE_LEVEL);
+}
+
+static inline void setDir(bool towardMax) {
+  bool dir = towardMax;
+  if (DIR_INVERT) dir = !dir;
+  digitalWrite(DIR_PIN, dir ? HIGH : LOW);
+}
+
+static inline void stepOnce() {
+  digitalWrite(STEP_PIN, HIGH);
+  delayMicroseconds(STEP_PULSE_US);
+  digitalWrite(STEP_PIN, LOW);
+  delayMicroseconds(HALF_PERIOD_US);
+}
+
+void stepN(long n, bool towardMax) {
+  setDir(towardMax);
+  for (long i = 0; i < n; i++) stepOnce();
+}
+
+void setup() {
+  pinMode(STEP_PIN, OUTPUT);
+  pinMode(DIR_PIN, OUTPUT);
+  pinMode(EN_PIN, OUTPUT);
+
+  digitalWrite(STEP_PIN, LOW);
+  setEnable(true);   // enable driver
+  delay(300);
+}
+
+void loop() {
+  // forward ~1-2 seconds
+  stepN(3000, true);
+  delay(500);
+
+  // backward ~1-2 seconds
+  stepN(3000, false);
+  delay(500);
+}
