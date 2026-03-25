@@ -1,0 +1,142 @@
+#include <Arduino.h>
+
+#define STEP_PIN 9
+#define DIR_PIN  10
+#define EN_PIN   11
+#define LIMIT_PIN 12
+
+#define STEP_PULSE_US 5
+#define HALF_PERIOD_US 200
+
+// --- ACCEL SETTINGS ---
+#define START_HALF_PERIOD_US 800
+#define ACCEL_STEPS 75
+
+// --- MOTION SETTINGS ---
+#define FULL_TRAVEL_STEPS 53000   // will be overwritten after homing
+
+#define EN_ACTIVE_LEVEL HIGH
+#define DIR_INVERT false
+
+long currentPosition = 0;
+long maxSteps = FULL_TRAVEL_STEPS;
+
+// ---------------- HELPERS ----------------
+static inline void setEnable(bool en) {
+  digitalWrite(EN_PIN, en ? EN_ACTIVE_LEVEL : !EN_ACTIVE_LEVEL);
+}
+
+static inline void setDir(bool towardOpen) {
+  bool dir = towardOpen;
+  if (DIR_INVERT) dir = !dir;
+  digitalWrite(DIR_PIN, dir ? HIGH : LOW);
+}
+
+static inline void stepOnce(uint32_t delayUs) {
+  digitalWrite(STEP_PIN, HIGH);
+  delayMicroseconds(STEP_PULSE_US);
+  digitalWrite(STEP_PIN, LOW);
+  delayMicroseconds(delayUs);
+}
+
+static inline uint32_t getStepDelay(long stepIndex) {
+  if (stepIndex >= ACCEL_STEPS) {
+    return HALF_PERIOD_US;
+  }
+
+  return START_HALF_PERIOD_US -
+         ((START_HALF_PERIOD_US - HALF_PERIOD_US) * stepIndex) / ACCEL_STEPS;
+}
+
+// Normally Open switch
+static inline bool limitHit() {
+  return digitalRead(LIMIT_PIN) == LOW;
+}
+
+// ----------- FIND MAX POSITION -----------
+void findMax() {
+  setDir(true); // open
+  delayMicroseconds(50);
+
+  long steps = 0;
+
+  while (!limitHit()) {
+    uint32_t d = getStepDelay(steps);
+    stepOnce(d);
+    steps++;
+  }
+
+  maxSteps = steps;
+  currentPosition = maxSteps;
+}
+
+// ----------- MOVE FUNCTION -----------
+void moveSteps(long steps, bool towardOpen) {
+  if (steps <= 0) return;
+
+  setDir(towardOpen);
+  delayMicroseconds(50);
+
+  for (long i = 0; i < steps; i++) {
+    uint32_t d = getStepDelay(i);
+    stepOnce(d);
+  }
+
+  if (towardOpen) currentPosition += steps;
+  else currentPosition -= steps;
+
+  if (currentPosition < 0) currentPosition = 0;
+  if (currentPosition > maxSteps) currentPosition = maxSteps;
+}
+
+// ----------- PERCENT CONTROL -----------
+void goToPercent(uint8_t percent) {
+  if (percent > 100) percent = 100;
+
+  long target = (maxSteps * (long)percent) / 100;
+  long delta = target - currentPosition;
+
+  if (delta > 0) moveSteps(delta, true);
+  else if (delta < 0) moveSteps(-delta, false);
+}
+
+// ---------------- SETUP ----------------
+void setup() {
+  pinMode(STEP_PIN, OUTPUT);
+  pinMode(DIR_PIN, OUTPUT);
+  pinMode(EN_PIN, OUTPUT);
+  pinMode(LIMIT_PIN, INPUT_PULLUP);
+
+  digitalWrite(STEP_PIN, LOW);
+  digitalWrite(DIR_PIN, LOW);
+
+  setEnable(true);
+  delay(500);
+
+  // 🔥 IMPORTANT: find full open position
+  findMax();
+
+  delay(1000);
+}
+
+// ---------------- LOOP ----------------
+void loop() {
+  goToPercent(25);
+  delay(1000);
+
+  goToPercent(50);
+  delay(1000);
+
+  goToPercent(10);
+  delay(1000);
+
+  goToPercent(100);
+  delay(1000);
+
+  goToPercent(0);
+  delay(2000);
+
+  while (true) {
+    delay(1000);
+  }
+}
